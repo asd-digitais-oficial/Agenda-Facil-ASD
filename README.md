@@ -1,11 +1,14 @@
-# Agenda Fácil — Matriz
+# Apresentação Comercial • Agenda Fácil ASD
 
-Repositório base (template) do sistema de agendamento online desenvolvido pela **ASD - Agência de Soluções Digitais**.
+Este repositório contém a **apresentação comercial interativa** do Agenda Fácil, desenvolvida pela **ASD** para demonstrar a donos de pequenos e médios negócios como transformar e simplificar a gestão de seus agendamentos.
 
-## Objetivo
-Servir como ponto de partida padronizado para criar novos projetos de clientes de forma rápida e organizada, mantendo a estrutura principal intacta.
+## Objetivo da Apresentação
+Apresentar de forma prática e visual como o **Agenda Fácil** resolve as principais dores do atendimento manual e traz facilidade para o dia a dia da empresa:
 
-## Como usar este template
-1. Clique em **Use this template** > **Create a new repository**.
-2. Dê o nome do novo projeto/cliente ao repositório.
-3. Personalize os dados, cores e informações específicas do cliente.
+* **Facilidade no Agendamento:** Mostra como o cliente final marca horários sozinho, 24 horas por dia, direto pelo celular.
+* **Fim da Perda de Tempo:** Demonstra a eliminação da troca exaustiva de mensagens no WhatsApp.
+* **Redução de Faltas:** Apresenta a eficiência da confirmação automática e da cobrança de sinal Pix antecipado.
+* **Gestão Simplificada:** Exibe como o empreendedor acompanha os horários, libera vagas e controla o fluxo de atendimento sem complicação.
+
+## Indicado para
+Pequenos e médios negócios que prestam serviços com hora marcada, como salões de beleza, barbearias, clínicas, estúdios de estética, profissionais autônomos e consultórios.
