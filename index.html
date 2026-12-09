@@ -251,7 +251,6 @@
                 <span class="text-[11px] sm:text-[13px] text-[#334155] font-medium leading-tight block mt-1">Autoatendimento</span>
               </div>
             </div>
-       
 
             <!-- Vantagens Automáticas do Sistema -->
             <div class="bg-white border-2 border-[#0A192F]/15 rounded-2xl p-3.5 sm:p-4 shadow-sm text-left">
@@ -1151,10 +1150,28 @@
     </div>
   </div>
 
+  <!-- Firebase SDK (Compat para uso direto no navegador / GitHub Pages) -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+
   <!-- =========================================================================
-       JAVASCRIPT AUTÔNOMO DA APLICAÇÃO (SINGLE FILE)
+       JAVASCRIPT DA APLICAÇÃO INTEGRADO COM FIREBASE FIRESTORE
        ========================================================================= -->
   <script>
+    // --- CONFIGURAÇÃO FIREBASE (AGENDA FÁCIL ASD) ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyDRQqDsi5PPy-Tx5otDSu5RFQWoNkG4sE8",
+      authDomain: "agenda-facil-asd.firebaseapp.com",
+      projectId: "agenda-facil-asd",
+      storageBucket: "agenda-facil-asd.firebasestorage.app",
+      messagingSenderId: "893431666982",
+      appId: "1:893431666982:web:537d8ddc0a2e87963b89e7"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const FIRESTORE_COLLECTION = 'leads';
+
     // --- ESTADO INICIAL DOS DADOS ---
     const STORAGE_KEY_LEADS = 'agendafacil_standalone_leads';
     const STORAGE_KEY_PIN = 'agendafacil_standalone_pin';
@@ -1184,15 +1201,78 @@
 
     try {
       const saved = localStorage.getItem(STORAGE_KEY_LEADS);
-      leads = saved ? JSON.parse(saved) : INITIAL_LEADS;
+      leads = saved ? JSON.parse(saved) : JSON.parse(JSON.stringify(INITIAL_LEADS));
     } catch {
-      leads = INITIAL_LEADS;
+      leads = JSON.parse(JSON.stringify(INITIAL_LEADS));
     }
 
-    function saveLeads() {
+    async function syncLeadToFirestore(lead) {
+      if (!lead || !lead.id) return;
+      try {
+        await db.collection(FIRESTORE_COLLECTION).doc(String(lead.id)).set(lead);
+      } catch (err) {
+        console.error('Erro ao salvar lead no Firestore:', err);
+      }
+    }
+
+    async function deleteLeadFromFirestore(leadId) {
+      if (!leadId) return;
+      try {
+        await db.collection(FIRESTORE_COLLECTION).doc(String(leadId)).delete();
+      } catch (err) {
+        console.error('Erro ao excluir lead no Firestore:', err);
+      }
+    }
+
+    async function replaceAllLeadsInFirestore(newLeadsList) {
+      try {
+        const snapshot = await db.collection(FIRESTORE_COLLECTION).get();
+        const batch = db.batch();
+        snapshot.forEach(doc => batch.delete(doc.ref));
+        newLeadsList.forEach(lead => {
+          const ref = db.collection(FIRESTORE_COLLECTION).doc(String(lead.id));
+          batch.set(ref, lead);
+        });
+        await batch.commit();
+      } catch (err) {
+        console.error('Erro ao sincronizar lista completa no Firestore:', err);
+      }
+    }
+
+    async function loadLeadsFromFirestore() {
+      try {
+        const snapshot = await db.collection(FIRESTORE_COLLECTION).get();
+        if (!snapshot.empty) {
+          const cloudLeads = [];
+          snapshot.forEach(doc => {
+            const data = doc.data();
+            cloudLeads.push({ id: data.id || doc.id, ...data });
+          });
+          leads = cloudLeads;
+          localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(leads));
+          renderCrmBoard();
+          updateCrmBadge();
+        } else {
+          // Primeira vez no banco: popula com os leads iniciais
+          await replaceAllLeadsInFirestore(leads);
+        }
+      } catch (err) {
+        console.warn('Firestore indisponível no momento, usando cache local:', err);
+      }
+    }
+
+    function saveLeads(changedLead = null, deletedLeadId = null, fullReset = false) {
       localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(leads));
       renderCrmBoard();
       updateCrmBadge();
+
+      if (fullReset) {
+        replaceAllLeadsInFirestore(leads);
+      } else if (deletedLeadId) {
+        deleteLeadFromFirestore(deletedLeadId);
+      } else if (changedLead) {
+        syncLeadToFirestore(changedLead);
+      }
     }
 
     // --- CONTROLE DE TOASTS ---
@@ -1532,7 +1612,7 @@
       const lead = leads.find(l => l.id === leadId);
       if (lead && lead.stage !== targetStage) {
         lead.stage = targetStage;
-        saveLeads();
+        saveLeads(lead);
         showToast(`Cliente movido para "${targetStage.toUpperCase()}"!`);
       }
     }
@@ -1543,7 +1623,7 @@
       if (lead) {
         const next = { pago: 'pendente', pendente: 'atrasado', atrasado: 'pago' };
         lead.payment = next[lead.payment] || 'pago';
-        saveLeads();
+        saveLeads(lead);
         showToast(`Status alterado para ${lead.payment.toUpperCase()}!`);
       }
     }
@@ -1595,6 +1675,8 @@
         const lead = leads.find(l => l.id === editId);
         if (lead) {
           Object.assign(lead, { name, niche, phone, value, plan, stage, payment, notes });
+          closeLeadModal();
+          saveLeads(lead);
           showToast('Cliente atualizado com sucesso!');
         }
       } else {
@@ -1603,11 +1685,10 @@
           name, niche, phone, value, plan, stage, payment, notes
         };
         leads.unshift(newLead);
+        closeLeadModal();
+        saveLeads(newLead);
         showToast(`Cliente "${name}" cadastrado!`);
       }
-
-      closeLeadModal();
-      saveLeads();
     }
 
     // Detalhes do Lead
@@ -1667,9 +1748,10 @@
     function deleteCurrentLead() {
       if (!activeDetailLeadId) return;
       if (confirm('Deseja realmente excluir este cliente do CRM?')) {
-        leads = leads.filter(l => l.id !== activeDetailLeadId);
+        const idToDelete = activeDetailLeadId;
+        leads = leads.filter(l => l.id !== idToDelete);
         closeLeadDetailModal();
-        saveLeads();
+        saveLeads(null, idToDelete);
         showToast('Cliente removido do CRM.');
       }
     }
@@ -1695,7 +1777,7 @@
     function resetDefaultData() {
       if (confirm('Deseja restaurar os clientes de demonstração originais?')) {
         leads = JSON.parse(JSON.stringify(INITIAL_LEADS));
-        saveLeads();
+        saveLeads(null, null, true);
         showToast('Dados restaurados para o padrão original ASD Digital!');
       }
     }
@@ -1787,7 +1869,7 @@
         whatsappMsg = `Olá ${name}! Confirmamos seu pedido de contratação do *Agenda Fácil Vitalício* por *R$ 99 único* (sem mensalidades) para o negócio *${niche}*. Nossa equipe da ASD Digital entrará em contato para ativação imediata do seu acesso!`;
       }
 
-      leads.unshift({
+      const createdLead = {
         id: 'lead_' + Date.now(),
         name, niche, phone,
         value: mode === 'contratar' ? selectedDemoPlan.price : 0,
@@ -1800,13 +1882,13 @@
         notes: mode === 'demonstracao'
           ? `Demonstração Ao Vivo em Horário Comercial agendada para ${demoDateVal} às ${demoTimeVal}. Nicho: ${niche}.`
           : (mode === 'teste_gratis' ? `Solicitou 7 Dias Grátis de teste. Nicho: ${niche}.` : `Contratação do Agenda Fácil Vitalício por R$ 99 único. Nicho: ${niche}.`)
-      });
+      };
 
-      saveLeads();
+      leads.unshift(createdLead);
+      saveLeads(createdLead);
       closeDemoModal();
 
       // Disparo automático para o WhatsApp
-      
       const waUrl = `https://wa.me/5596981340135?text=${encodeURIComponent(whatsappMsg)}`;
       const link = document.createElement('a');
       link.href = waUrl;
@@ -1826,6 +1908,7 @@
     initDots();
     goToSlide(0);
     renderCrmBoard();
+    loadLeadsFromFirestore();
   </script>
 </body>
 </html>
